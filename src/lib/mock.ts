@@ -1,8 +1,10 @@
+import { TEXT_TOKEN_COST } from "./tokens";
+
 export type ContentType = "post" | "opis" | "caption" | "hashtag";
 export type Platform = "Instagram" | "Facebook" | "TikTok";
 export type HistoryItem = { id: string; type: ContentType; platform: Platform; input: string; text: string; date: string };
 
-export const TOKEN_COST = 10;
+export const TOKEN_COST = TEXT_TOKEN_COST;
 
 export const FEATURES: Record<ContentType, { title: string; desc: string; placeholder: string }> = {
   post: { title: "Kreiraj objavu", desc: "Tekst za objavu na društvenim mrežama", placeholder: "npr. Novi lanen sako za leto, ručno šiven" },

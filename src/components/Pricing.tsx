@@ -2,51 +2,61 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PLANS, fmt, yearlyPrice } from "@/lib/mock";
 import { useApp } from "@/lib/store";
+import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-export function PricingPlans({ onChoose }: { onChoose?: (tokens: number, name: string) => void }) {
-  const [yearly, setYearly] = useState(false);
+const PLANS = [
+  { id: "monthly" as const, name: "Mesečni", price: "19,90 USD", period: "mesec", points: ["300 tokena po uplati", "Tekst i slika", "Istorija"] },
+  { id: "yearly" as const, name: "Godišnji", price: "198,00 USD", period: "godinu", points: ["5.000 tokena po uplati", "Tekst i slika", "Istorija"] },
+];
+
+export function PricingPlans({ onChoose }: { onChoose?: (plan: "monthly" | "yearly") => void }) {
   return (
-    <div>
-      <div className="mb-8 flex items-center justify-center gap-3 text-sm">
-        <span className={cn(!yearly && "font-semibold")}>Mesečno</span>
-        <Switch checked={yearly} onCheckedChange={setYearly} aria-label="Godišnje plaćanje" />
-        <span className={cn(yearly && "font-semibold")}>Godišnje</span>
-        <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">2 meseca gratis</span>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {PLANS.map((p) => (
-          <div key={p.name} className={cn("flex flex-col rounded border p-6", p.featured && "border-foreground ring-1 ring-foreground")}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-2xl">{p.name}</h3>
-              {p.featured && <span className="text-xs font-medium uppercase tracking-wider text-primary">Najpopularniji</span>}
-            </div>
-            <p className="mt-4"><span className="text-3xl font-semibold">{fmt(yearly ? yearlyPrice(p.monthly) : p.monthly)}</span> <span className="text-sm text-muted-foreground">RSD / {yearly ? "god." : "mes."}</span></p>
-            <ul className="my-6 flex-1 space-y-2 text-sm">
-              {p.features.map((f) => <li key={f} className="flex gap-2"><Check className="h-4 w-4 text-primary" />{f}</li>)}
-            </ul>
-            <Button variant={p.featured ? "default" : "outline"} onClick={() => onChoose?.(p.tokens, p.name)}>Izaberi {p.name}</Button>
-          </div>
-        ))}
-      </div>
+    <div className="grid gap-4 md:grid-cols-2">
+      {PLANS.map((plan) => (
+        <div key={plan.id} className={cn("flex flex-col rounded border p-6", plan.id === "yearly" && "border-foreground ring-1 ring-foreground")}>
+          <h3 className="text-2xl">{plan.name}</h3>
+          <p className="mt-4"><span className="text-3xl font-semibold">{plan.price}</span> <span className="text-sm text-muted-foreground">/ {plan.period}</span></p>
+          <ul className="my-6 flex-1 space-y-2 text-sm">
+            {plan.points.map((point) => <li key={point} className="flex gap-2"><Check className="h-4 w-4 text-primary" />{point}</li>)}
+          </ul>
+          <Button variant={plan.id === "yearly" ? "default" : "outline"} onClick={() => onChoose?.(plan.id)}>Izaberi {plan.name.toLowerCase()}</Button>
+        </div>
+      ))}
     </div>
   );
 }
 
 export function PricingModal() {
-  const { pricingOpen, setPricingOpen, addTokens, tokens } = useApp();
+  const { pricingOpen, setPricingOpen, tokens, refresh } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function choose(plan: "monthly" | "yearly") {
+    setBusy(true);
+    try {
+      const result = await api<{ url?: string; already?: boolean; granted?: number }>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ plan }) });
+      if (result.url) {
+        window.location.href = result.url;
+        return;
+      }
+      await refresh();
+      setPricingOpen(false);
+      toast.success(result.already ? "Taj paket je već dodat." : `Dodato ${result.granted} tokena.`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Paket nije aktiviran.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Dialog open={pricingOpen} onOpenChange={setPricingOpen}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-medium">Dopunite tokene</DialogTitle>
-          <DialogDescription>{tokens < 50 ? `Ostalo vam je samo ${tokens} tokena. ` : ""}Izaberite paket koji odgovara vašem ateljeu.</DialogDescription>
+          <DialogDescription>Trenutno imate {tokens} tokena. U prototipu se paket dodaje jednom, bez kartice.</DialogDescription>
         </DialogHeader>
-        <PricingPlans onChoose={(t, n) => { addTokens(t); setPricingOpen(false); toast.success(`Paket ${n} aktiviran — dodato ${fmt(t)} tokena (demo)`); }} />
+        <div className={busy ? "pointer-events-none opacity-60" : ""}><PricingPlans onChoose={choose} /></div>
       </DialogContent>
     </Dialog>
   );

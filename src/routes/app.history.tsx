@@ -5,29 +5,35 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageTitle } from "@/components/AppShell";
 import { useApp } from "@/lib/store";
-import { FEATURES } from "@/lib/mock";
 
 export const Route = createFileRoute("/app/history")({
   head: () => ({ meta: [{ title: "Istorija — LOTA" }, { name: "description", content: "Sav sadržaj koji ste generisali." }, { property: "og:title", content: "Istorija — LOTA" }, { property: "og:description", content: "Sav sadržaj koji ste generisali." }] }),
   component: History,
 });
+
 function History() {
-  const { history } = useApp();
+  const { history, ready, error } = useApp();
   const [open, setOpen] = useState<string | null>(null);
+  if (!ready) return <p className="text-sm text-muted-foreground">Učitavam istoriju…</p>;
+  if (error) return <p className="text-sm text-primary">{error}</p>;
   return (
     <div>
-      <PageTitle title="Istorija" sub={history.length + " generisanih tekstova"} action={<Button asChild><Link to="/app/create/$type" params={{ type: "post" }}>Novi tekst</Link></Button>} />
+      <PageTitle title="Istorija" sub={history.length + " sačuvanih radova"} action={<Button asChild><Link to="/app/create/$type" params={{ type: "post" }}>Novi tekst</Link></Button>} />
       {history.length === 0 ? (
-        <EmptyState title="Još ništa nije napisano" text="Ovde će se čuvati sve vaše objave, opisi i heštegovi. Napravite prvi tekst za nekoliko sekundi." cta={<Button asChild><Link to="/app/create/$type" params={{ type: "post" }}>Napravi prvu objavu</Link></Button>} />
+        <EmptyState title="Još ništa nije napravljeno" text="Ovde će se čuvati tekstovi i slike. Napravite prvu objavu." cta={<Button asChild><Link to="/app/create/$type" params={{ type: "post" }}>Napravi prvu objavu</Link></Button>} />
       ) : (
         <ul className="divide-y border-y">
-          {history.map((h) => (
-            <li key={h.id} className="py-4">
-              <button className="flex w-full items-start justify-between gap-4 text-left" onClick={() => setOpen(open === h.id ? null : h.id)}>
-                <div className="min-w-0"><p className="text-xs uppercase tracking-wider text-primary">{FEATURES[h.type].title} · {h.platform}</p><p className={open === h.id ? "mt-1 whitespace-pre-line text-sm" : "mt-1 truncate text-sm"}>{h.text}</p></div>
-                <span className="shrink-0 text-xs text-muted-foreground">{h.date}</span>
+          {history.map((item) => (
+            <li key={item.id} className="py-4">
+              <button className="flex w-full items-start justify-between gap-4 text-left" onClick={() => setOpen(open === item.id ? null : item.id)}>
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wider text-primary">{item.label} · {item.platform}</p>
+                  <p className={open === item.id ? "mt-1 whitespace-pre-line text-sm" : "mt-1 truncate text-sm"}>{item.text || item.input}</p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">{item.date}</span>
               </button>
-              {open === h.id && <Button className="mt-3" variant="outline" size="sm" onClick={() => { navigator.clipboard?.writeText(h.text); toast.success("Tekst kopiran"); }}><Copy />Kopiraj</Button>}
+              {open === item.id && item.imageUrl && <img src={item.imageUrl} alt="" className="mt-3 max-h-80 rounded object-contain" />}
+              {open === item.id && item.text && <Button className="mt-3" variant="outline" size="sm" onClick={() => { navigator.clipboard?.writeText(item.text); toast.success("Tekst kopiran"); }}><Copy />Kopiraj</Button>}
             </li>
           ))}
         </ul>

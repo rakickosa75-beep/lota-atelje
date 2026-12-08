@@ -1,45 +1,52 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { MOCK_HISTORY, type HistoryItem } from "./mock";
+import { api } from "./api";
+import type { HistoryItem, PublicUser } from "./account";
 
-type Demo = "filled" | "empty";
 type Ctx = {
-  demo: Demo; setDemo: (d: Demo) => void;
-  tokens: number; spend: (n: number) => void; addTokens: (n: number) => void;
-  history: HistoryItem[]; addItem: (i: HistoryItem) => void;
-  pricingOpen: boolean; setPricingOpen: (b: boolean) => void;
+  user: PublicUser | null;
+  ready: boolean;
+  error: string;
+  tokens: number;
+  history: HistoryItem[];
+  refresh: () => Promise<void>;
+  pricingOpen: boolean;
+  setPricingOpen: (open: boolean) => void;
 };
 const AppCtx = createContext<Ctx | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [demo, setDemoState] = useState<Demo>("filled");
-  const [tokens, setTokens] = useState(380);
-  const [history, setHistory] = useState<HistoryItem[]>(MOCK_HISTORY);
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
   const [pricingOpen, setPricingOpen] = useState(false);
 
+  async function refresh() {
+    try {
+      const data = await api<{ user: PublicUser | null; history: HistoryItem[] }>("/api/me");
+      setUser(data.user);
+      setHistory(data.history);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Podaci nisu učitani.");
+    } finally {
+      setReady(true);
+    }
+  }
+
   useEffect(() => {
-    const d = localStorage.getItem("lota-demo");
-    if (d === "empty") apply("empty");
+    void refresh();
   }, []);
 
-  function apply(d: Demo) {
-    setDemoState(d);
-    setTokens(d === "filled" ? 380 : 30);
-    setHistory(d === "filled" ? MOCK_HISTORY : []);
-  }
-  const setDemo = (d: Demo) => { localStorage.setItem("lota-demo", d); apply(d); };
-
   return (
-    <AppCtx.Provider value={{
-      demo, setDemo, tokens,
-      spend: (n) => setTokens((t) => Math.max(0, t - n)),
-      addTokens: (n) => setTokens((t) => t + n),
-      history, addItem: (i) => setHistory((h) => [i, ...h]),
-      pricingOpen, setPricingOpen,
-    }}>{children}</AppCtx.Provider>
+    <AppCtx.Provider value={{ user, ready, error, tokens: user?.tokenBalance ?? 0, history, refresh, pricingOpen, setPricingOpen }}>
+      {children}
+    </AppCtx.Provider>
   );
 }
+
 export function useApp() {
-  const c = useContext(AppCtx);
-  if (!c) throw new Error("useApp outside provider");
-  return c;
+  const ctx = useContext(AppCtx);
+  if (!ctx) throw new Error("useApp outside provider");
+  return ctx;
 }
